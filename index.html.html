@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>LEAP単語チェック</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:#172033;background:#f3f5f9}
+*{box-sizing:border-box}body{max-width:760px;margin:auto;padding:18px 14px 40px}
+h1{font-size:1.55rem}h2{font-size:1.15rem;margin-top:0}
+.muted{color:#687386;font-size:.92rem;line-height:1.65}
+.card{background:white;border:1px solid #dce2ec;border-radius:18px;padding:17px;margin:15px 0}
+textarea{width:100%;min-height:155px;padding:12px;border:1px solid #ccd4e1;border-radius:11px;font: .9rem/1.55 ui-monospace,monospace}
+input,select{font:inherit;padding:11px;border:1px solid #ccd4e1;border-radius:10px;background:white}
+label{display:block;color:#687386;font-size:.9rem;margin:9px 0 5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
+button{border:0;border-radius:12px;padding:12px 16px;min-height:46px;background:#315bc5;color:white;font:600 1rem -apple-system,sans-serif}
+button.alt{background:#e9eef8;color:#172033}button.danger{background:#fff0f0;color:#a12828}
+button:disabled{opacity:.4}.status{font-size:.9rem;color:#17623a;margin-top:10px;line-height:1.5}
+#error{color:#a12828}.word{text-align:center;font-size:clamp(2rem,8vw,3rem);font-weight:750;padding:35px 0 22px;overflow-wrap:anywhere}
+.meaning{text-align:center;font-size:1.2rem;min-height:54px;padding:8px 0 18px}
+.center{text-align:center}.center button{margin:4px}.top{display:flex;justify-content:space-between;color:#687386}
+.bar{height:7px;background:#e9edf4;border-radius:9px;margin:12px 0;overflow:hidden}.bar div{height:100%;background:#315bc5;width:0}
+.stat{font-size:1.2rem;font-weight:700}.wrong-item{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;border-top:1px solid #e5e9f0;padding:12px 0}
+.wrong-item div{min-width:0;overflow-wrap:anywhere}.wrong-item small{display:block;color:#687386;margin-top:4px}
+.smallbtn{padding:7px 10px;min-height:36px;font-size:.85rem;white-space:nowrap}
+#quiz,#result{display:none}
+</style>
+</head>
+<body>
+<h1>LEAP 単語チェック</h1>
+<p class="muted">読み込んだ単語と間違えた単語は、この端末のブラウザに保存されます。同じURLを同じブラウザで開いてください。</p>
+
+<section class="card" id="setup">
+<h2>単語データ</h2>
+<p class="muted">1行に「番号・英単語・日本語の意味」の順で入力します。実際のタブ、または「\\t」と書かれた文字列、|、カンマ区切りに対応しています。CSV/TXTも読み込めます。</p>
+<textarea id="data" placeholder="1&#9;abandon&#9;捨てる、やめる&#10;2&#9;ability&#9;能力"></textarea>
+<div class="actions">
+<button id="save">単語を保存</button>
+<button class="alt" id="filebtn">CSV/TXTを読み込む</button>
+<input id="file" type="file" accept=".csv,.txt,text/plain,text/csv" hidden>
+<button class="danger" id="clear">保存データを削除</button>
+</div>
+<div id="status" class="status" aria-live="polite"></div><p id="stored" class="muted"></p>
+
+<hr style="border:0;border-top:1px solid #e2e6ee;margin:18px 0">
+<h2>間違えた単語リスト</h2>
+<p class="muted">テストで「×」にした単語は、テスト終了後も保存されます。次のテストで正解しても自動では消えません。覚えた単語はリストから個別に削除できます。</p>
+<p class="stat" id="wrongtotal">0語</p>
+<div class="actions">
+<button id="wrongtest" disabled>間違えた単語だけテスト</button>
+<button id="clearwrong" class="danger" disabled>リストを全削除</button>
+</div>
+<div id="wronglist" class="muted">まだ間違えた単語はありません。</div>
+
+<hr style="border:0;border-top:1px solid #e2e6ee;margin:18px 0">
+<h2>出題設定</h2>
+<div class="grid">
+<div><label for="from">開始番号</label><input id="from" type="number" min="1" value="1" style="width:100%"></div>
+<div><label for="to">終了番号（空欄＝最後）</label><input id="to" type="number" min="1" placeholder="最後まで" style="width:100%"></div>
+<div><label for="count">出題数</label><select id="count" style="width:100%"><option value="10">10問</option><option value="50" selected>50問</option><option value="100">100問</option><option value="all">全問</option></select></div>
+<div><label for="order">出題順</label><select id="order" style="width:100%"><option value="random">ランダム</option><option value="number">番号順</option></select></div>
+</div>
+<div class="actions"><button id="start">テスト開始</button></div><p id="error" class="muted"></p>
+</section>
+
+<section class="card" id="quiz">
+<div class="top"><span id="progress"></span><span id="score"></span></div>
+<div class="bar"><div id="fill"></div></div>
+<div class="word" id="word"></div><div class="meaning" id="meaning"></div>
+<div class="center"><button id="reveal">意味を表示</button><div id="marks" style="display:none"><button id="yes">○ 覚えていた</button><button id="no" class="alt">× 間違えた</button></div></div>
+</section>
+
+<section class="card" id="result">
+<h2>テスト結果</h2><p id="summary" class="stat"></p><p id="wrongcount" class="muted"></p>
+<div class="actions"><button id="retry">今回間違えた単語を再テスト</button><button id="again" class="alt">同じ範囲でもう一度</button><button id="back" class="alt">設定に戻る</button></div>
+</section>
+
+<script>
+(()=>{
+const WORD_KEY='leap_words_saved_v4', WRONG_KEY='leap_wrong_saved_v4';
+const $=id=>document.getElementById(id);
+let words=[],wrongWords=[],quiz=[],wrongThis=[],i=0,ok=0,last=[];
+function parse(text){
+  const cleaned=String(text||'').replace(/^\uFEFF/,'');
+  const rows=cleaned.split(/\r?\n/), parsed=[];
+  for(let row of rows){
+    if(!row.trim()) continue;
+    let cols;
+    // Pasted text may contain literal backslash+t, not a real tab.
+    if(row.includes('\\t')) cols=row.split(/\\t/);
+    else if(row.includes('\t')) cols=row.split('\t');
+    else if(row.includes('|')) cols=row.split('|');
+    else cols=row.split(',');
+    if(cols.length<3) continue;
+    const clean=s=>String(s).trim().replace(/^"(.*)"$/,'$1');
+    const n=Number(clean(cols[0])), en=clean(cols[1]), ja=clean(cols.slice(2).join(' ').replace(/\\n/g,' '));
+    if(Number.isInteger(n)&&n>0&&en&&ja) parsed.push({n,en,ja});
+  }
+  const seen=new Set();
+  return parsed.filter(w=>!seen.has(w.n)&&seen.add(w.n)).sort((a,b)=>a.n-b.n);
+}
+function saveWrong(){localStorage.setItem(WRONG_KEY,JSON.stringify(wrongWords));renderWrong()}
+function renderWrong(){
+  $('wrongtotal').textContent=`${wrongWords.length}語`;
+  $('wrongtest').disabled=!wrongWords.length;$('clearwrong').disabled=!wrongWords.length;
+  const box=$('wronglist');box.innerHTML='';
+  if(!wrongWords.length){box.textContent='まだ間違えた単語はありません。';return}
+  wrongWords.slice().sort((a,b)=>a.n-b.n).forEach(w=>{
+    const row=document.createElement('div');row.className='wrong-item';
+    const info=document.createElement('div');
+    const en=document.createElement('strong');en.textContent=`${w.n}. ${w.en}`;
+    const ja=document.createElement('small');ja.textContent=w.ja;
+    info.append(en,ja);
+    const del=document.createElement('button');del.className='danger smallbtn';del.textContent='削除';
+    del.onclick=()=>{wrongWords=wrongWords.filter(x=>x.n!==w.n);saveWrong()};
+    row.append(info,del);box.append(row);
+  });
+}
+function info(){$('stored').textContent=words.length?`${words.length}語を端末内に保存済み。番号 ${words[0].n}〜${words[words.length-1].n}。`:'単語データはまだ保存されていません。'}
+function saveData(text){
+  const p=parse(text);
+  if(!p.length){$('status').textContent='読み込めません。各行を「番号\\t英単語\\t意味」の3列にしてください。';return false}
+  try{
+    localStorage.setItem(WORD_KEY,JSON.stringify(p));words=p;$('data').value=text;
+    $('status').textContent=`${p.length}語を保存しました。`;$('error').textContent='';info();return true;
+  }catch(e){$('status').textContent='保存できません。ブラウザのプライベートモード等では保存できない場合があります。';return false}
+}
+function load(){
+  try{const saved=localStorage.getItem(WORD_KEY);if(saved){words=JSON.parse(saved);$('data').value=words.map(w=>`${w.n}\t${w.en}\t${w.ja}`).join('\n')}}catch(e){words=[]}
+  try{wrongWords=JSON.parse(localStorage.getItem(WRONG_KEY)||'[]')}catch(e){wrongWords=[]}
+  info();renderWrong();
+}
+function begin(list,applyCount=true){
+  if(!list.length){$('error').textContent='対象の単語がありません。先に単語データを保存してください。';return}
+  last=list.slice();quiz=list.slice();
+  if($('order').value==='random')quiz.sort(()=>Math.random()-.5);
+  if(applyCount&&$('count').value!=='all')quiz=quiz.slice(0,Number($('count').value));
+  wrongThis=[];i=0;ok=0;$('setup').style.display='none';$('result').style.display='none';$('quiz').style.display='block';show();
+}
+function show(){
+  if(i>=quiz.length){finish();return}
+  $('progress').textContent=`${i+1} / ${quiz.length}`;$('score').textContent=`正解 ${ok}`;
+  $('fill').style.width=`${i/quiz.length*100}%`;$('word').textContent=quiz[i].en;
+  $('meaning').textContent='';$('marks').style.display='none';$('reveal').style.display='inline-block';
+}
+function finish(){
+  $('quiz').style.display='none';$('result').style.display='block';
+  $('summary').textContent=`${quiz.length}問中 ${ok}問正解（${Math.round(ok/quiz.length*100)}%）`;
+  $('wrongcount').textContent=`今回間違えた単語：${wrongThis.length}語／保存中の間違い単語：${wrongWords.length}語`;
+  $('retry').disabled=!wrongThis.length;renderWrong();
+}
+$('save').onclick=()=>saveData($('data').value);
+$('filebtn').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const t=await f.text();$('data').value=t;saveData(t)}catch(x){$('status').textContent='ファイルを読み込めませんでした'}e.target.value=''};
+$('clear').onclick=()=>{if(confirm('保存した単語データを削除しますか？')){localStorage.removeItem(WORD_KEY);words=[];$('data').value='';$('status').textContent='保存データを削除しました';info()}};
+$('clearwrong').onclick=()=>{if(confirm('間違えた単語リストをすべて削除しますか？')){wrongWords=[];saveWrong()}};
+$('start').onclick=()=>{
+  if(!words.length){if(!saveData($('data').value))return}
+  else {const current=parse($('data').value);if(current.length&&JSON.stringify(current)!==JSON.stringify(words)){if(!saveData($('data').value))return}}
+  const from=Number($('from').value)||1,to=Number($('to').value)||Infinity;
+  begin(words.filter(w=>w.n>=from&&w.n<=to));
+};
+$('wrongtest').onclick=()=>begin(wrongWords,false);
+$('reveal').onclick=()=>{$('meaning').textContent=quiz[i].ja;$('marks').style.display='block';$('reveal').style.display='none'};
+function mark(correct){
+  if(correct)ok++;
+  else{
+    wrongThis.push(quiz[i]);
+    if(!wrongWords.some(w=>w.n===quiz[i].n))wrongWords.push(quiz[i]);
+    saveWrong();
+  }
+  i++;show();
+}
+$('yes').onclick=()=>mark(true);$('no').onclick=()=>mark(false);
+$('retry').onclick=()=>begin(wrongThis,false);
+$('again').onclick=()=>begin(last,false);
+$('back').onclick=()=>{$('result').style.display='none';$('setup').style.display='block'};
+load();
+})();
+</script>
+</body>
+</html>
