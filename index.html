@@ -13,13 +13,34 @@
 <section class="card" id="result"><h2>テスト結果</h2><p id="summary" class="stat"></p><p id="wrongcount" class="muted"></p><div class="actions"><button id="retry">保存した間違いリストを再テスト</button><button id="again" class="alt">同じ範囲でもう一度</button><button id="back" class="alt">設定に戻る</button></div></section>
 <script>
 (()=>{const KEY='leap_words_saved_v3', WRONG_KEY='leap_wrong_words_v1', $=x=>document.getElementById(x);let words=[],quiz=[],wrong=[],wrongBank=[],i=0,ok=0,last=[];
-function parse(s){let a=[];for(let l of s.replace(/^\uFEFF/,'').split(/\r?\n/)){if(!l.trim())continue;if(!l.includes('\t')&&l.includes('\\t'))l=l.replace(/\\t/g,'\t');let c=l.includes('\t')?l.split('\t'):l.includes('|')?l.split('|'):l.split(',');if(c.length<3)continue;let n=Number(c[0].trim().replace(/^"|"$/g,'')),en=c[1].trim().replace(/^"|"$/g,''),ja=c.slice(2).join(' ').trim().replace(/^"|"$/g,'');if(n>0&&Number.isFinite(n)&&en&&ja)a.push({n,en,ja})}let seen=new Set();return a.filter(x=>!seen.has(x.n)&&seen.add(x.n)).sort((a,b)=>a.n-b.n)}
+function parse(s){
+ let a=[]; s=String(s||'').replace(/^\uFEFF/,'');
+ for(let raw of s.split(/\r?\n/)){
+  if(!raw.trim())continue;
+  // Accept real tabs and escaped tab spellings (\t, \\t, etc.).
+  let l=raw.replace(/\\+t/g,'\t');
+  let c=l.includes('\t')?l.split('\t'):l.includes('|')?l.split('|'):l.split(',');
+  if(c.length<3)continue;
+  let clean=x=>String(x).trim().replace(/^"|"$/g,'').trim();
+  let n=Number(clean(c[0]).replace(/\\t$/,'')),en=clean(c[1]),ja=clean(c.slice(2).join(' '));
+  if(n>0&&Number.isFinite(n)&&en&&ja)a.push({n,en,ja});
+ }
+ let seen=new Set();return a.filter(x=>!seen.has(x.n)&&seen.add(x.n)).sort((a,b)=>a.n-b.n)
+}
 function info(){$('stored').textContent=words.length?`${words.length}語を端末内に保存済み。番号 ${words[0].n}〜${words.at(-1).n}。`:'単語データはまだ保存されていません。';renderWrong()}
 function saveWrong(){try{localStorage.setItem(WRONG_KEY,JSON.stringify(wrongBank))}catch(e){$('status').textContent='間違いリストを保存できませんでした。'}renderWrong()}
 function renderWrong(){if(!$('wrongList'))return;$('wrongStoredCount').textContent=`${wrongBank.length}語`; $('wrongList').innerHTML=''; if(!wrongBank.length){$('wrongList').textContent='まだ間違えた単語はありません。';$('wrongListTest').disabled=true;$('clearWrong').disabled=true;return}$('wrongListTest').disabled=false;$('clearWrong').disabled=false;wrongBank.slice().sort((a,b)=>a.n-b.n).forEach(w=>{let row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #e2e6ee;padding:10px 0;color:#172033';let txt=document.createElement('div');txt.style.cssText='min-width:0;overflow-wrap:anywhere';txt.innerHTML='';let strong=document.createElement('strong');strong.textContent=`${w.n}. ${w.en}`;let meaning=document.createElement('div');meaning.textContent=w.ja;meaning.style.cssText='font-size:.9rem;color:#687386';txt.append(strong,meaning);let del=document.createElement('button');del.className='danger';del.textContent='削除';del.style.cssText='padding:8px 10px;min-height:38px;flex-shrink:0';del.onclick=()=>{wrongBank=wrongBank.filter(x=>!(x.n===w.n&&x.en===w.en));saveWrong()};row.append(txt,del);$('wrongList').append(row)})}
 function loadWrong(){try{wrongBank=JSON.parse(localStorage.getItem(WRONG_KEY)||'[]');if(!Array.isArray(wrongBank))wrongBank=[]}catch(e){wrongBank=[]}renderWrong()}
 function saveData(s){let p=parse(s);if(!p.length){$('status').textContent='読み込めません。各行を「番号・英単語・意味」の3列にしてください。';return false}try{localStorage.setItem(KEY,JSON.stringify(p));words=p;$('data').value=s;$('status').textContent=`${p.length}語を保存しました。`;$('error').textContent='';info();return true}catch(e){$('status').textContent='保存できません。プライベートブラウズでは保存できない場合があります。';return false}}
-function load(){try{let s=localStorage.getItem(KEY);if(s){words=JSON.parse(s);$('data').value=words.map(x=>`${x.n}\t${x.en}\t${x.ja}`).join('\n')}}catch(e){words=[]}info()}
+function load(){
+ try{
+  let raw=localStorage.getItem(KEY);
+  if(raw){let parsed=JSON.parse(raw);if(Array.isArray(parsed)&&parsed.length){words=parsed;$('data').value=words.map(x=>`${x.n}\t${x.en}\t${x.ja}`).join('\n')}}
+  // Recover older app versions' data without deleting or overwriting their keys.
+  if(!words.length){for(let k of Object.keys(localStorage)){if(!/leap/i.test(k)||k===WRONG_KEY)continue;let v=localStorage.getItem(k);try{let q=JSON.parse(v);if(Array.isArray(q)&&q.length&&q[0]&&('en'in q[0]||'word'in q[0])){words=q.map(x=>({n:Number(x.n??x.num??x.number),en:String(x.en??x.word??x.english??''),ja:String(x.ja??x.meaning??x.jp??'')})).filter(x=>x.n>0&&x.en&&x.ja);if(words.length){localStorage.setItem(KEY,JSON.stringify(words));$('data').value=words.map(x=>`${x.n}\t${x.en}\t${x.ja}`).join('\n');break}}}catch(e){let q=parse(v);if(q.length){words=q;localStorage.setItem(KEY,JSON.stringify(words));$('data').value=v;break}}}}
+ }catch(e){}
+ info()
+}
 function begin(p){if(!p.length){$('error').textContent='この番号範囲に単語がありません。';return}last=p.slice();quiz=p.slice();if($('order').value==='random')quiz.sort(()=>Math.random()-.5);if($('count').value!=='all')quiz=quiz.slice(0,Number($('count').value));wrong=[];i=0;ok=0;$('setup').style.display='none';$('result').style.display='none';$('quiz').style.display='block';show()}
 function show(){if(i>=quiz.length){finish();return}$('progress').textContent=`${i+1} / ${quiz.length}`;$('score').textContent=`正解 ${ok}`;$('fill').style.width=`${i/quiz.length*100}%`;$('word').textContent=quiz[i].en;$('meaning').textContent='';$('marks').style.display='none';$('reveal').style.display='inline-block'}
 function finish(){$('quiz').style.display='none';$('result').style.display='block';$('summary').textContent=`${quiz.length}問中 ${ok}問正解（${Math.round(ok/quiz.length*100)}%）`;$('wrongcount').textContent=`間違えた単語：${wrong.length}語`;$('retry').disabled=!wrong.length}
